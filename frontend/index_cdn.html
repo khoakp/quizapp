@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quiz App — Unified (CDN)</title>
+  <!-- React 18 + ReactDOM 18 -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <!-- Babel Standalone: transpile JSX + modern JS trực tiếp trong trình duyệt -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel" data-presets="env,react">
+    // Babel sẽ tự transpile JSX + optional-chaining + nullish-coalescing
+    const { useState, useEffect, createContext, useContext } = React
+
+    const API_BASE = 'http://localhost:8000'
+
+    // =====================================================
+    // CONFIG — Feature Flags
+    // =====================================================
+    // Chỉnh true/false ở đây rồi reload trang là xong
+    const featuresConfig = {
+      enableLogin:        false,   // true = hiện màn hình login
+      enableExplainer:    false,   // true = hiện giải thích sau mỗi câu
+      enableResultsExport:false,   // true = hiện nút Export JSON
+      enableTimer:        false,   // true = đồng hồ đếm ngược
+      enableHistory:      false,   // true = tab lịch sử làm bài
+      enableDarkMode:     true,    // true = nút ☀️/🌙
+      enableLanguage:     true,    // true = nút VI/EN
+      enableStats:        false,   // true = thống kê đúng/sai
+    }
+
+    const timerConfig = {
+      durationSeconds: 10 * 60,   // 600 giây = 10 phút
+      warningSeconds:  30,         // cảnh báo khi còn ≤ 30 giây
+    }
+
+    // =====================================================
+    // TRANSLATIONS
+    // =====================================================
+    const translations = {
+      vi: {
+        loading:         '⏳ Đang tải câu hỏi...',
+        errorTitle:      '⚠️ Lỗi kết nối',
+        errorConnect:    'Không kết nối được backend! Hãy chạy: uvicorn main:app --reload',
+        quizTitle:       '📝 Quiz Ôn Thi Giữa Kỳ',
+        tabQuiz:         '📝 Làm bài',
+        tabHistory:      '📋 Lịch sử',
+        tabQuestions:    '📚 Quản lý Quiz',
+        tabUsers:        '👥 Tài khoản',
+        tabSubmissions:  '📊 Kết quả',
+        logout:          '🚪 Đăng xuất',
+        unansweredAlert: n => `Còn ${n} câu chưa trả lời!`,
+        loginTitle:      '🎓 Quiz App',
+        loginSubtitle:   'Đăng nhập để làm bài',
+        loginUsername:   'Tên đăng nhập',
+        loginPassword:   'Mật khẩu',
+        loginBtn:        '🔐 Đăng nhập',
+        loginLoading:    '⏳ Đang đăng nhập...',
+        loginHintTitle:  'Tài khoản demo:',
+        loginHintAdmin:  'Quản Trị Viên',
+        loginHintStudent:'Sinh Viên',
+        timerLabel:      'Thời gian còn lại:',
+        timerWarning:    '⚠️ Sắp hết giờ! Nhanh nộp bài!',
+        instrSelect:     n => `Chọn đáp án đúng cho tất cả ${n} câu.`,
+        instrAutoSubmit: ' Bài thi sẽ tự nộp khi hết giờ.',
+        questionLabel:   id => `Câu ${id}:`,
+        answeredCount:   (a, t) => `Đã trả lời: ${a} / ${t} câu`,
+        submitBtn:       '✅ Nộp Bài',
+        submittingBtn:   '⏳ Đang chấm...',
+        timeUpBtn:       '✅ Đã hết giờ',
+        resultTitle:     '📋 Kết Quả Bài Thi',
+        correctCount:    (c, t) => `Số câu đúng: ${c} / ${t}`,
+        scoreLabel:      s => `Điểm: ${s} / 10`,
+        submittedBy:     name => `Người làm: ${name}`,
+        statsTitle:      '📊 Thống kê bài làm',
+        statsCorrect:    'Đúng',
+        statsWrong:      'Sai',
+        statsBlank:      'Chưa trả lời',
+        statsUnit:       'câu',
+        detailTitle:     'Chi tiết từng câu:',
+        correctAnswer:   '(Đáp án đúng)',
+        explainLabel:    '💡 Giải thích:',
+        retryBtn:        '🔄 Làm Lại',
+        exportBtn:       '📥 Export JSON',
+        historyTitle:       '📋 Lịch sử làm bài',
+        historyClear:       '🗑️ Xóa lịch sử',
+        historyClearConfirm:'Xóa toàn bộ lịch sử làm bài?',
+        historyEmpty:       'Chưa có lượt làm bài nào được ghi lại trên thiết bị này.',
+        historyColNo:       '#',
+        historyColDate:     'Ngày giờ',
+        historyColScore:    'Đúng / Tổng',
+        historyColPoints:   'Điểm',
+        dateLocale:         'vi-VN',
+      },
+      en: {
+        loading:         '⏳ Loading questions...',
+        errorTitle:      '⚠️ Connection Error',
+        errorConnect:    'Cannot connect to backend! Run: uvicorn main:app --reload',
+        quizTitle:       '📝 Midterm Quiz',
+        tabQuiz:         '📝 Quiz',
+        tabHistory:      '📋 History',
+        tabQuestions:    '📚 Manage Quiz',
+        tabUsers:        '👥 Accounts',
+        tabSubmissions:  '📊 Results',
+        logout:          '🚪 Logout',
+        unansweredAlert: n => `${n} question(s) unanswered!`,
+        loginTitle:      '🎓 Quiz App',
+        loginSubtitle:   'Login to take the quiz',
+        loginUsername:   'Username',
+        loginPassword:   'Password',
+        loginBtn:        '🔐 Login',
+        loginLoading:    '⏳ Logging in...',
+        loginHintTitle:  'Demo accounts:',
+        loginHintAdmin:  'Administrator',
+        loginHintStudent:'Student',
+        timerLabel:      'Time remaining:',
+        timerWarning:    '⚠️ Time is almost up! Submit now!',
+        instrSelect:     n => `Choose the correct answer for all ${n} questions.`,
+        instrAutoSubmit: ' The quiz will auto-submit when time runs out.',
+        questionLabel:   id => `Q${id}:`,
+        answeredCount:   (a, t) => `Answered: ${a} / ${t}`,
+        submitBtn:       '✅ Submit',
+        submittingBtn:   '⏳ Grading...',
+        timeUpBtn:       "✅ Time's up",
+        resultTitle:     '📋 Quiz Results',
+        correctCount:    (c, t) => `Correct: ${c} / ${t}`,
+        scoreLabel:      s => `Score: ${s} / 10`,
+        submittedBy:     name => `Submitted by: ${name}`,
+        statsTitle:      '📊 Statistics',
+        statsCorrect:    'Correct',
+        statsWrong:      'Wrong',
+        statsBlank:      'Unanswered',
+        statsUnit:       'question(s)',
+        detailTitle:     'Question details:',
+        correctAnswer:   '(Correct answer)',
+        explainLabel:    '💡 Explanation:',
+        retryBtn:        '🔄 Retry',
+        exportBtn:       '📥 Export JSON',
+        historyTitle:       '📋 Quiz History',
+        historyClear:       '🗑️ Clear History',
+        historyClearConfirm:'Delete all quiz history?',
+        historyEmpty:       'No attempts recorded on this device yet.',
+        historyColNo:       '#',
+        historyColDate:     'Date & Time',
+        historyColScore:    'Correct / Total',
+        historyColPoints:   'Score',
+        dateLocale:         'en-US',
+      },
+    }
+
+    // =====================================================
+    // DARK MODE CONTEXT
+    // =====================================================
+    const DarkModeContext = createContext({ darkMode: false, toggle: () => {} })
+
+    function DarkModeProvider({ children }) {
+      const [darkMode, setDarkMode] = useState(() => {
+        try { return localStorage.getItem('quiz_dark_mode') === 'true' }
+        catch { return false }
+      })
+      useEffect(() => {
+        localStorage.setItem('quiz_dark_mode', String(darkMode))
+        document.body.style.background = darkMode ? '#0f172a' : '#f1f5f9'
+      }, [darkMode])
+      return (
+        <DarkModeContext.Provider value={{ darkMode, toggle: () => setDarkMode(p => !p) }}>
+          {children}
+        </DarkModeContext.Provider>
+      )
+    }
+    function useDarkMode() { return useContext(DarkModeContext) }
+
+    function DarkModeToggle() {
+      const { darkMode, toggle } = useDarkMode()
+      if (!featuresConfig.enableDarkMode) return null
+      return (
+        <button
+          onClick={toggle}
+          title={darkMode ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
+          style={{
+            position: 'fixed', top: 14, right: 16, zIndex: 9999,
+            background: darkMode ? '#f1f5f9' : '#1e293b',
+            color: darkMode ? '#1e293b' : '#f1f5f9',
+            border: 'none', borderRadius: 20,
+            padding: '6px 13px', cursor: 'pointer',
+            fontSize: 18, lineHeight: 1,
+            boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+          }}
+        >
+          {darkMode ? '☀️' : '🌙'}
+        </button>
+      )
+    }
+
+    // =====================================================
+    // LANGUAGE CONTEXT
+    // =====================================================
+    const LanguageContext = createContext({ lang: 'vi', tr: translations.vi, toggle: () => {} })
+
+    function LanguageProvider({ children }) {
+      const [lang, setLang] = useState(() => {
+        try { return localStorage.getItem('quiz_lang') || 'vi' }
+        catch { return 'vi' }
+      })
+      function toggle() {
+        setLang(prev => {
+          const next = prev === 'vi' ? 'en' : 'vi'
+          localStorage.setItem('quiz_lang', next)
+          return next
+        })
+      }
+      return (
+        <LanguageContext.Provider value={{ lang, tr: translations[lang], toggle }}>
+          {children}
+        </LanguageContext.Provider>
+      )
+    }
+    function useLanguage() { return useContext(LanguageContext) }
+
+    function LanguageToggle() {
+      const { lang, toggle } = useLanguage()
+      if (!featuresConfig.enableLanguage) return null
+      const rightOffset = featuresConfig.enableDarkMode ? 72 : 16
+      return (
+        <button
+          onClick={toggle}
+          title={lang === 'vi' ? 'Switch to English' : 'Chuyển sang Tiếng Việt'}
+          style={{
+            position: 'fixed', top: 14, right: rightOffset, zIndex: 9999,
+            background: '#2563eb', color: '#fff',
+            border: 'none', borderRadius: 20,
+            padding: '6px 12px', cursor: 'pointer',
+            fontSize: 13, fontWeight: 'bold', lineHeight: 1,
+            boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+          }}
+        >
+          {lang === 'vi' ? 'EN' : 'VI'}
+        </button>
+      )
+    }
+
+    // =====================================================
+    // ADMIN QUESTIONS
+    // =====================================================
+    const EMPTY_Q_FORM = { question: '', options: ['', '', '', ''], correct_answer: '', explanation: '' }
+
+    function AdminQuestions({ getHeaders }) {
+      const [questions, setQuestions] = useState([])
+      const [loading, setLoading]     = useState(true)
+      const [form, setForm]           = useState(EMPTY_Q_FORM)
+      const [editingId, setEditingId] = useState(null)
+      const [showForm, setShowForm]   = useState(false)
+      const [saving, setSaving]       = useState(false)
+      const [msg, setMsg]             = useState('')
+
+      useEffect(() => { loadQuestions() }, [])
+
+      async function loadQuestions() {
+        setLoading(true)
+        try {
+          const res = await fetch(`${API_BASE}/admin/questions`, { headers: getHeaders() })
+          if (!res.ok) throw new Error()
+          setQuestions(await res.json())
+        } catch {
+          setMsg('❌ Lỗi khi tải câu hỏi.')
+        } finally {
+          setLoading(false)
+        }
+      }
+
+      function openAddForm() { setForm(EMPTY_Q_FORM); setEditingId(null); setShowForm(true); setMsg('') }
+
+      function openEditForm(q) {
+        setForm({
+          question: q.question,
+          options: [...q.options, '', '', '', ''].slice(0, 4),
+          correct_answer: q.correct_answer,
+          explanation: q.explanation || '',
+        })
+        setEditingId(q.id); setShowForm(true); setMsg('')
+      }
+
+      function setOption(index, value) {
+        setForm(prev => {
+          const opts = [...prev.options]
+          opts[index] = value
+          return { ...prev, options: opts, correct_answer: prev.correct_answer === prev.options[index] ? '' : prev.correct_answer }
+        })
+      }
+
+      async function handleSave(e) {
+        e.preventDefault()
+        const cleanOptions = form.options.filter(o => o.trim() !== '')
+        if (cleanOptions.length < 2) { setMsg('❌ Cần ít nhất 2 lựa chọn.'); return }
+        if (!form.correct_answer) { setMsg('❌ Chưa chọn đáp án đúng.'); return }
+        if (!cleanOptions.includes(form.correct_answer)) { setMsg('❌ Đáp án đúng phải là một trong các lựa chọn.'); return }
+        setSaving(true); setMsg('')
+        try {
+          const body = { ...form, options: cleanOptions }
+          const url    = editingId ? `${API_BASE}/admin/questions/${editingId}` : `${API_BASE}/admin/questions`
+          const method = editingId ? 'PUT' : 'POST'
+          const res = await fetch(url, { method, headers: getHeaders(), body: JSON.stringify(body) })
+          const data = await res.json()
+          if (!res.ok) throw new Error(data.detail || 'Lỗi lưu câu hỏi.')
+          setMsg(editingId ? '✅ Đã cập nhật câu hỏi.' : '✅ Đã thêm câu hỏi mới.')
+          setShowForm(false); loadQuestions()
+        } catch (err) {
+          setMsg(`❌ ${err.message}`)
+        } finally {
+          setSaving(false)
+        }
+      }
+
+      async function handleDelete(id, questionText) {
+        if (!confirm(`Xóa câu hỏi: "${questionText.slice(0, 50)}..."?`)) return
+        try {
+          const res = await fetch(`${API_BASE}/admin/questions/${id}`, { method: 'DELETE', headers: getHeaders() })
+          if (!res.ok) throw new Error()
+          setMsg(`✅ Đã xóa câu hỏi ID ${id}.`); loadQuestions()
+        } catch {
+          setMsg('❌ Lỗi khi xóa câu hỏi.')
+        }
+      }
+
+      const aqStyles = {
+        pageHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+        msgBox: { padding: '12px 16px', borderRadius: 8, border: '1px solid', marginBottom: 16, fontSize: 14 },
+        formCard: { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '24px', marginBottom: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' },
+        label: { display: 'block', fontWeight: '600', marginBottom: 6, color: '#374151', fontSize: 14, marginTop: 12 },
+        input: { width: '100%', padding: '9px 12px', borderRadius: 7, fontSize: 14, border: '1.5px solid #d1d5db', boxSizing: 'border-box', outline: 'none', marginBottom: 4 },
+        questionCard: { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '18px 20px', marginBottom: 14, boxShadow: '0 1px 4px rgba(0,0,0,0.04)' },
+        btnAdd:    { padding: '9px 20px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 'bold', fontSize: 14 },
+        btnSave:   { padding: '9px 24px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 7, cursor: 'pointer', fontWeight: 'bold', fontSize: 14 },
+        btnCancel: { padding: '9px 20px', background: '#f1f5f9', color: '#374151', border: '1px solid #d1d5db', borderRadius: 7, cursor: 'pointer', fontSize: 14 },
+        btnEdit:   { padding: '6px 14px', background: '#f59e0b', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 13 },
+        btnDelete: { padding: '6px 14px', background: '#ef4444', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 13 },
+      }
+
+      return (
+        <div>
+          <div style={aqStyles.pageHeader}>
+            <h2 style={{ margin: 0 }}>📚 Quản Lý Câu Hỏi Quiz</h2>
+            <button onClick={openAddForm} style={aqStyles.btnAdd}>➕ Thêm Câu Hỏi</button>
+          </div>
+          {msg && <div style={{ ...aqStyles.msgBox, background: msg.startsWith('✅') ? '#dcfce7' : '#fee2e2', borderColor: msg.startsWith('✅') ? '#86efac' : '#fca5a5' }}>{msg}</div>}
+          {showForm && (
+            <form onSubmit={handleSave} style={aqStyles.formCard}>
+              <h3 style={{ margin: '0 0 16px' }}>{editingId ? `✏️ Sửa Câu Hỏi #${editingId}` : '➕ Thêm Câu Hỏi Mới'}</h3>
+              <label style={aqStyles.label}>Nội dung câu hỏi *</label>
+              <textarea style={{ ...aqStyles.input, height: 72, resize: 'vertical' }} value={form.question} onChange={e => setForm(p => ({ ...p, question: e.target.value }))} placeholder="Nhập câu hỏi..." required />
+              <label style={aqStyles.label}>Các lựa chọn (tối thiểu 2) *</label>
+              {form.options.map((opt, i) => (
+                <input key={i} style={{ ...aqStyles.input, marginBottom: 8 }} value={opt} onChange={e => setOption(i, e.target.value)} placeholder={`Lựa chọn ${i + 1}${i < 2 ? ' (bắt buộc)' : ' (tuỳ chọn)'}`} required={i < 2} />
+              ))}
+              <label style={aqStyles.label}>Đáp án đúng *</label>
+              <select style={aqStyles.input} value={form.correct_answer} onChange={e => setForm(p => ({ ...p, correct_answer: e.target.value }))} required>
+                <option value="">-- Chọn đáp án đúng --</option>
+                {form.options.filter(o => o.trim() !== '').map((opt, i) => (
+                  <option key={i} value={opt}>{opt}</option>
+                ))}
+              </select>
+              <label style={aqStyles.label}>Giải thích (tuỳ chọn)</label>
+              <textarea style={{ ...aqStyles.input, height: 60, resize: 'vertical' }} value={form.explanation} onChange={e => setForm(p => ({ ...p, explanation: e.target.value }))} placeholder="Giải thích tại sao đáp án này đúng..." />
+              <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+                <button type="submit" disabled={saving} style={aqStyles.btnSave}>{saving ? '⏳ Đang lưu...' : (editingId ? '💾 Cập Nhật' : '➕ Thêm Mới')}</button>
+                <button type="button" onClick={() => setShowForm(false)} style={aqStyles.btnCancel}>Huỷ</button>
+              </div>
+            </form>
+          )}
+          {loading ? (
+            <p style={{ color: '#888' }}>⏳ Đang tải...</p>
+          ) : questions.length === 0 ? (
+            <p style={{ color: '#888' }}>Chưa có câu hỏi nào.</p>
+          ) : (
+            questions.map(q => (
+              <div key={q.id} style={aqStyles.questionCard}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                  <div style={{ flex: 1 }}>
+                    <p style={{ fontWeight: 'bold', margin: '0 0 8px', fontSize: 15 }}>#{q.id} — {q.question}</p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                      {q.options.map(opt => (
+                        <span key={opt} style={{ padding: '3px 10px', borderRadius: 20, fontSize: 13, background: opt === q.correct_answer ? '#dcfce7' : '#f1f5f9', border: opt === q.correct_answer ? '1px solid #86efac' : '1px solid #e2e8f0', fontWeight: opt === q.correct_answer ? 'bold' : 'normal', color: opt === q.correct_answer ? '#166534' : '#374151' }}>
+                          {opt === q.correct_answer ? '✓ ' : ''}{opt}
+                        </span>
+                      ))}
+                    </div>
+                    {q.explanation && <p style={{ margin: 0, fontSize: 13, color: '#92400e', background: '#fef3c7', padding: '6px 10px', borderRadius: 6 }}>💡 {q.explanation}</p>}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flexShrink: 0 }}>
+                    <button onClick={() => openEditForm(q)} style={aqStyles.btnEdit}>✏️ Sửa</button>
+                    <button onClick={() => handleDelete(q.id, q.question)} style={aqStyles.btnDelete}>🗑️ Xóa</button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )
+    }
+
+    // =====================================================
+    // ADMIN USERS
+    // =====================================================
+    const EMPTY_U_FORM = { username: '', password: '', full_name: '', role: 'student' }
+
+    function AdminUsers({ getHeaders, currentUser }) {
+      const [users, setUsers]         = useState([])
+      const [loading, setLoading]     = useState(true)
+      const [form, setForm]           = useState(EMPTY_U_FORM)
+      const [editingId, setEditingId] = useState(null)
+      const [showForm, setShowForm]   = useState(false)
+      const [saving, setSaving]       = useState(false)
+      const [msg, setMsg]             = useState('')
+
+      useEffect(() => { loadUsers() }, [])
+
+      async function loadUsers() {
+        setLoading(true)
+        try {
+          const res = await fetch(`${API_BASE}/users`, { headers: getHeaders() })
+          if (!res.ok) throw new Error()
+          setUsers(await res.json())
+        } catch {
+          setMsg('❌ Lỗi khi tải danh sách tài khoản.')
+        } finally {
+          setLoading(false)
+        }
+      }
+
+      function openAddForm() { setForm(EMPTY_U_FORM); setEditingId(null); setShowForm(true); setMsg('') }
+
+      function openEditForm(u) {
+        setForm({ username: u.username, password: '', full_name: u.full_name, role: u.role })
+        setEditingId(u.id); setShowForm(true); setMsg('')
+      }
+
+      async function handleSave(e) {
+        e.preventDefault(); setSaving(true); setMsg('')
+        try {
+          let res, data
+          if (editingId) {
+            const body = { full_name: form.full_name, role: form.role }
+            if (form.password) body.password = form.password
+            res = await fetch(`${API_BASE}/admin/users/${editingId}`, { method: 'PUT', headers: getHeaders(), body: JSON.stringify(body) })
+          } else {
+            res = await fetch(`${API_BASE}/admin/users`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(form) })
+          }
+          data = await res.json()
+          if (!res.ok) throw new Error(data.detail || 'Lỗi lưu tài khoản.')
+          setMsg(editingId ? `✅ Đã cập nhật tài khoản "${data.username}".` : `✅ Đã tạo tài khoản "${data.username}".`)
+          setShowForm(false); loadUsers()
+        } catch (err) {
+          setMsg(`❌ ${err.message}`)
+        } finally {
+          setSaving(false)
+        }
+      }
+
+      async function handleDelete(id, username) {
+        if (!confirm(`Xóa tài khoản "${username}"? Hành động này không thể hoàn tác.`)) return
+        try {
+          const res = await fetch(`${API_BASE}/admin/users/${id}`, { method: 'DELETE', headers: getHeaders() })
+          const data = await res.json()
+          if (!res.ok) throw new Error(data.detail || 'Lỗi khi xóa.')
+          setMsg(`✅ ${data.message}`); loadUsers()
+        } catch (err) {
+          setMsg(`❌ ${err.message}`)
+        }
+      }
+
+      const auStyles = {
+        pageHeader:   { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+        msgBox:       { padding: '12px 16px', borderRadius: 8, border: '1px solid', marginBottom: 16, fontSize: 14 },
+        formCard:     { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '24px', marginBottom: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' },
+        label:        { display: 'block', fontWeight: '600', marginBottom: 6, color: '#374151', fontSize: 14, marginTop: 12 },
+        input:        { width: '100%', padding: '9px 12px', borderRadius: 7, fontSize: 14, border: '1.5px solid #d1d5db', boxSizing: 'border-box', outline: 'none', marginBottom: 4 },
+        tableWrapper: { background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' },
+        table:        { width: '100%', borderCollapse: 'collapse' },
+        th:           { padding: '12px 16px', textAlign: 'left', fontWeight: '600', fontSize: 13, color: '#475569', borderBottom: '1px solid #e2e8f0' },
+        td:           { padding: '12px 16px', fontSize: 14, color: '#1e293b' },
+        btnAdd:       { padding: '9px 20px', background: '#16a34a', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 'bold', fontSize: 14 },
+        btnSave:      { padding: '9px 24px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 7, cursor: 'pointer', fontWeight: 'bold', fontSize: 14 },
+        btnCancel:    { padding: '9px 20px', background: '#f1f5f9', color: '#374151', border: '1px solid #d1d5db', borderRadius: 7, cursor: 'pointer', fontSize: 14 },
+        btnEdit:      { padding: '5px 12px', background: '#f59e0b', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12 },
+        btnDelete:    { padding: '5px 12px', background: '#ef4444', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 12 },
+      }
+
+      return (
+        <div>
+          <div style={auStyles.pageHeader}>
+            <h2 style={{ margin: 0 }}>👥 Quản Lý Tài Khoản</h2>
+            <button onClick={openAddForm} style={auStyles.btnAdd}>➕ Thêm Tài Khoản</button>
+          </div>
+          {msg && <div style={{ ...auStyles.msgBox, background: msg.startsWith('✅') ? '#dcfce7' : '#fee2e2', borderColor: msg.startsWith('✅') ? '#86efac' : '#fca5a5' }}>{msg}</div>}
+          {showForm && (
+            <form onSubmit={handleSave} style={auStyles.formCard}>
+              <h3 style={{ margin: '0 0 16px' }}>{editingId ? `✏️ Sửa Tài Khoản: ${form.username}` : '➕ Thêm Tài Khoản Mới'}</h3>
+              <label style={auStyles.label}>Username *</label>
+              <input style={{ ...auStyles.input, background: editingId ? '#f8fafc' : '#fff', color: editingId ? '#94a3b8' : '#111' }} type="text" value={form.username} onChange={e => setForm(p => ({ ...p, username: e.target.value }))} placeholder="Tên đăng nhập" required={!editingId} readOnly={!!editingId} />
+              <label style={auStyles.label}>{editingId ? 'Mật khẩu mới (để trống nếu không đổi)' : 'Mật khẩu *'}</label>
+              <input style={auStyles.input} type="password" value={form.password} onChange={e => setForm(p => ({ ...p, password: e.target.value }))} placeholder={editingId ? 'Nhập mật khẩu mới (để trống = giữ nguyên)' : 'Nhập mật khẩu'} required={!editingId} />
+              <label style={auStyles.label}>Họ tên đầy đủ *</label>
+              <input style={auStyles.input} type="text" value={form.full_name} onChange={e => setForm(p => ({ ...p, full_name: e.target.value }))} placeholder="Nguyễn Văn A" required />
+              <label style={auStyles.label}>Quyền *</label>
+              <select style={auStyles.input} value={form.role} onChange={e => setForm(p => ({ ...p, role: e.target.value }))}>
+                <option value="student">student — Sinh Viên</option>
+                <option value="admin">admin — Quản Trị Viên</option>
+              </select>
+              <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+                <button type="submit" disabled={saving} style={auStyles.btnSave}>{saving ? '⏳ Đang lưu...' : (editingId ? '💾 Cập Nhật' : '➕ Tạo Tài Khoản')}</button>
+                <button type="button" onClick={() => setShowForm(false)} style={auStyles.btnCancel}>Huỷ</button>
+              </div>
+            </form>
+          )}
+          {loading ? (
+            <p style={{ color: '#888' }}>⏳ Đang tải...</p>
+          ) : (
+            <div style={auStyles.tableWrapper}>
+              <table style={auStyles.table}>
+                <thead>
+                  <tr style={{ background: '#f8fafc' }}>
+                    <th style={auStyles.th}>ID</th>
+                    <th style={auStyles.th}>Username</th>
+                    <th style={auStyles.th}>Họ Tên</th>
+                    <th style={auStyles.th}>Quyền</th>
+                    <th style={auStyles.th}>Thao Tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map(u => (
+                    <tr key={u.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={auStyles.td}>{u.id}</td>
+                      <td style={auStyles.td}>
+                        <code style={{ fontSize: 13 }}>{u.username}</code>
+                        {u.username === currentUser?.username && <span style={{ marginLeft: 6, fontSize: 11, color: '#6366f1', fontWeight: 'bold' }}>(bạn)</span>}
+                      </td>
+                      <td style={auStyles.td}>{u.full_name}</td>
+                      <td style={auStyles.td}>
+                        <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 'bold', background: u.role === 'admin' ? '#ede9fe' : '#dcfce7', color: u.role === 'admin' ? '#7c3aed' : '#166534' }}>{u.role}</span>
+                      </td>
+                      <td style={auStyles.td}>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button onClick={() => openEditForm(u)} style={auStyles.btnEdit}>✏️ Sửa</button>
+                          {u.username !== currentUser?.username && <button onClick={() => handleDelete(u.id, u.username)} style={auStyles.btnDelete}>🗑️ Xóa</button>}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    // =====================================================
+    // ADMIN SUBMISSIONS
+    // =====================================================
+    function AdminSubmissions({ getHeaders }) {
+      const [submissions, setSubmissions] = useState([])
+      const [loading, setLoading]         = useState(true)
+
+      useEffect(() => { loadSubmissions() }, [])
+
+      async function loadSubmissions() {
+        setLoading(true)
+        try {
+          const res = await fetch(`${API_BASE}/admin/submissions`, { headers: getHeaders() })
+          if (!res.ok) throw new Error()
+          setSubmissions(await res.json())
+        } catch {
+          alert('Không tải được dữ liệu nộp bài.')
+        } finally {
+          setLoading(false)
+        }
+      }
+
+      const total  = submissions.length
+      const passed = submissions.filter(s => s.score >= 5).length
+      const avg    = total ? (submissions.reduce((s, x) => s + x.score, 0) / total).toFixed(1) : '—'
+
+      const asStyles = {
+        wrap:      { maxWidth: 900, margin: '32px auto', fontFamily: 'sans-serif', padding: '0 16px' },
+        title:     { color: '#1e3a5f', marginBottom: 20 },
+        empty:     { color: '#888', textAlign: 'center', marginTop: 40 },
+        statsRow:  { display: 'flex', gap: 16, marginBottom: 24 },
+        statBox:   { flex: 1, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, textAlign: 'center' },
+        statNum:   { fontSize: 32, fontWeight: 'bold', color: '#1e3a5f' },
+        statLabel: { fontSize: 13, color: '#6b7280', marginTop: 4 },
+        table:     { width: '100%', borderCollapse: 'collapse' },
+        th:        { background: '#f1f5f9', padding: '10px 14px', textAlign: 'left', borderBottom: '2px solid #e2e8f0', fontSize: 14 },
+        td:        { padding: '10px 14px', borderBottom: '1px solid #e2e8f0', fontSize: 14 },
+        rowEven:   { background: '#f8fafc' },
+      }
+
+      if (loading) return <div style={{ textAlign: 'center', marginTop: 40 }}>⏳ Đang tải...</div>
+
+      return (
+        <div style={asStyles.wrap}>
+          <h2 style={asStyles.title}>📊 Kết quả nộp bài</h2>
+          <div style={asStyles.statsRow}>
+            <div style={asStyles.statBox}><div style={asStyles.statNum}>{total}</div><div style={asStyles.statLabel}>Tổng lượt nộp</div></div>
+            <div style={asStyles.statBox}><div style={{ ...asStyles.statNum, color: '#16a34a' }}>{passed}</div><div style={asStyles.statLabel}>Đạt (≥ 5 điểm)</div></div>
+            <div style={asStyles.statBox}><div style={{ ...asStyles.statNum, color: '#2563eb' }}>{avg}</div><div style={asStyles.statLabel}>Điểm trung bình</div></div>
+          </div>
+          {total === 0 ? (
+            <p style={asStyles.empty}>Chưa có ai nộp bài.</p>
+          ) : (
+            <table style={asStyles.table}>
+              <thead>
+                <tr>
+                  <th style={asStyles.th}>#</th>
+                  <th style={asStyles.th}>Tên đăng nhập</th>
+                  <th style={asStyles.th}>Họ tên</th>
+                  <th style={asStyles.th}>Đúng / Tổng</th>
+                  <th style={asStyles.th}>Điểm</th>
+                  <th style={asStyles.th}>Thời gian nộp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...submissions].reverse().map((s, i) => (
+                  <tr key={i} style={i % 2 === 0 ? asStyles.rowEven : {}}>
+                    <td style={asStyles.td}>{total - i}</td>
+                    <td style={asStyles.td}>{s.username}</td>
+                    <td style={asStyles.td}>{s.full_name}</td>
+                    <td style={asStyles.td}>{s.correct_count}/{s.total_questions}</td>
+                    <td style={{ ...asStyles.td, fontWeight: 'bold', color: s.score >= 5 ? '#16a34a' : '#dc2626' }}>{s.score}/10</td>
+                    <td style={{ ...asStyles.td, color: '#6b7280', fontSize: 13 }}>{new Date(s.submitted_at).toLocaleString('vi-VN')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )
+    }
+
+    // =====================================================
+    // HISTORY SCREEN
+    // =====================================================
+    function HistoryScreen() {
+      const { darkMode } = useDarkMode()
+      const { tr } = useLanguage()
+      const STORAGE_KEY = 'quiz_history'
+      const [history, setHistory] = useState(() => {
+        try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [] }
+        catch { return [] }
+      })
+
+      function handleClear() {
+        if (!confirm(tr.historyClearConfirm)) return
+        localStorage.removeItem(STORAGE_KEY)
+        setHistory([])
+      }
+
+      const s = {
+        wrap:      { maxWidth: 700, margin: '32px auto', fontFamily: 'sans-serif', padding: '0 16px' },
+        headerRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+        title:     { margin: 0, color: darkMode ? '#f1f5f9' : '#1e3a5f' },
+        empty:     { color: darkMode ? '#64748b' : '#888', textAlign: 'center', marginTop: 40 },
+        clearBtn:  { background: darkMode ? '#450a0a' : '#fee2e2', color: darkMode ? '#fca5a5' : '#dc2626', border: darkMode ? '1px solid #991b1b' : '1px solid #fca5a5', borderRadius: 6, padding: '6px 14px', cursor: 'pointer', fontWeight: 'bold' },
+        table:     { width: '100%', borderCollapse: 'collapse' },
+        th:        { background: darkMode ? '#1e293b' : '#f1f5f9', padding: '10px 14px', textAlign: 'left', borderBottom: darkMode ? '2px solid #334155' : '2px solid #e2e8f0', fontSize: 14, color: darkMode ? '#e2e8f0' : 'inherit' },
+        td:        { padding: '10px 14px', borderBottom: darkMode ? '1px solid #334155' : '1px solid #e2e8f0', fontSize: 14, color: darkMode ? '#e2e8f0' : 'inherit' },
+        rowEven:   { background: darkMode ? '#1e293b' : '#f8fafc' },
+      }
+
+      return (
+        <div style={s.wrap}>
+          <div style={s.headerRow}>
+            <h2 style={s.title}>{tr.historyTitle}</h2>
+            {history.length > 0 && <button onClick={handleClear} style={s.clearBtn}>{tr.historyClear}</button>}
+          </div>
+          {history.length === 0 ? (
+            <p style={s.empty}>{tr.historyEmpty}</p>
+          ) : (
+            <table style={s.table}>
+              <thead>
+                <tr>
+                  <th style={s.th}>{tr.historyColNo}</th>
+                  <th style={s.th}>{tr.historyColDate}</th>
+                  <th style={s.th}>{tr.historyColScore}</th>
+                  <th style={s.th}>{tr.historyColPoints}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...history].reverse().map((entry, i) => (
+                  <tr key={i} style={i % 2 === 0 ? s.rowEven : {}}>
+                    <td style={s.td}>{history.length - i}</td>
+                    <td style={s.td}>{new Date(entry.date).toLocaleString(tr.dateLocale)}</td>
+                    <td style={s.td}>{entry.correct_count}/{entry.total_questions}</td>
+                    <td style={{ ...s.td, fontWeight: 'bold', color: entry.score >= 5 ? '#16a34a' : '#dc2626' }}>{entry.score}/10</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )
+    }
+
+    // =====================================================
+    // LOGIN SCREEN
+    // =====================================================
+    function LoginScreen({ onLogin }) {
+      const { darkMode } = useDarkMode()
+      const { tr } = useLanguage()
+      const [username, setUsername] = useState('')
+      const [password, setPassword] = useState('')
+      const [error, setError]       = useState('')
+      const [loading, setLoading]   = useState(false)
+
+      async function handleSubmit(e) {
+        e.preventDefault()
+        setLoading(true); setError('')
+        try {
+          const res = await fetch(`${API_BASE}/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password }),
+          })
+          const data = await res.json()
+          if (!res.ok) throw new Error(data.detail || 'Đăng nhập thất bại')
+          onLogin(data)
+        } catch (err) {
+          setError(err.message)
+        } finally {
+          setLoading(false)
+        }
+      }
+
+      const s = {
+        page:  { display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', background: darkMode ? '#0f172a' : '#f1f5f9' },
+        card:  { background: darkMode ? '#1e293b' : '#fff', borderRadius: 14, padding: '40px 36px', width: '100%', maxWidth: 400, boxShadow: darkMode ? '0 4px 24px rgba(0,0,0,0.4)' : '0 4px 24px rgba(0,0,0,0.10)', color: darkMode ? '#e2e8f0' : 'inherit', border: darkMode ? '1px solid #334155' : 'none' },
+        label: { display: 'block', fontWeight: '600', marginBottom: 6, color: darkMode ? '#cbd5e1' : '#374151', fontSize: 14 },
+        input: { width: '100%', padding: '10px 12px', borderRadius: 7, fontSize: 15, border: darkMode ? '1.5px solid #334155' : '1.5px solid #d1d5db', marginBottom: 16, boxSizing: 'border-box', outline: 'none', background: darkMode ? '#0f172a' : '#fff', color: darkMode ? '#e2e8f0' : 'inherit' },
+        btn:   { width: '100%', padding: '12px', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8, fontSize: 16, fontWeight: 'bold', cursor: 'pointer', marginTop: 4 },
+        errorBox: { background: '#fee2e2', border: '1px solid #fca5a5', borderRadius: 8, padding: '10px 14px', marginBottom: 16, color: '#dc2626', fontSize: 14 },
+        hint:  { marginTop: 20, fontSize: 13, color: darkMode ? '#94a3b8' : '#64748b', background: darkMode ? '#0f172a' : '#f8fafc', border: darkMode ? '1px solid #334155' : '1px solid #e2e8f0', borderRadius: 8, padding: '10px 14px' },
+      }
+
+      return (
+        <div style={s.page}>
+          <div style={s.card}>
+            <h1 style={{ textAlign: 'center', margin: '0 0 6px', fontSize: 28 }}>{tr.loginTitle}</h1>
+            <p style={{ textAlign: 'center', color: '#64748b', margin: '0 0 28px' }}>{tr.loginSubtitle}</p>
+            {error && <div style={s.errorBox}>⚠️ {error}</div>}
+            <form onSubmit={handleSubmit}>
+              <label style={s.label}>{tr.loginUsername}</label>
+              <input style={s.input} type="text" value={username} onChange={e => setUsername(e.target.value)} placeholder="admin / student1" autoFocus required />
+              <label style={s.label}>{tr.loginPassword}</label>
+              <input style={s.input} type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="admin123 / pass123" required />
+              <button type="submit" disabled={loading} style={s.btn}>{loading ? tr.loginLoading : tr.loginBtn}</button>
+            </form>
+            <div style={s.hint}>
+              <strong>{tr.loginHintTitle}</strong><br />
+              <code>admin</code> / <code>admin123</code> — {tr.loginHintAdmin}<br />
+              <code>student1</code> / <code>pass123</code> — {tr.loginHintStudent}
+            </div>
+          </div>
+        </div>
+      )
+    }
+
+    // =====================================================
+    // QUIZ VIEW
+    // =====================================================
+    function QuizView({ questions, userAnswers, onSelect, onSubmit, submitting }) {
+      const { darkMode } = useDarkMode()
+      const { tr } = useLanguage()
+      const [timeRemaining, setTimeRemaining] = useState(
+        featuresConfig.enableTimer ? timerConfig.durationSeconds : null
+      )
+      const [isTimeUp, setIsTimeUp] = useState(false)
+
+      useEffect(() => {
+        if (!featuresConfig.enableTimer || isTimeUp) return
+        const interval = setInterval(() => {
+          setTimeRemaining(prev => {
+            if (prev <= 1) { setIsTimeUp(true); return 0 }
+            return prev - 1
+          })
+        }, 1000)
+        return () => clearInterval(interval)
+      }, [isTimeUp])
+
+      useEffect(() => {
+        if (!featuresConfig.enableTimer) return
+        if (isTimeUp && !submitting) onSubmit(true)
+      }, [isTimeUp])
+
+      function formatTime(secs) {
+        const m = Math.floor(secs / 60).toString().padStart(2, '0')
+        const sc = (secs % 60).toString().padStart(2, '0')
+        return `${m}:${sc}`
+      }
+
+      const isWarning  = featuresConfig.enableTimer && timeRemaining !== null && timeRemaining <= timerConfig.warningSeconds
+      const timerColor = isWarning ? '#dc2626' : '#16a34a'
+
+      const s = {
+        timerBox:     { border: '2px solid #16a34a', borderRadius: 14, padding: '22px', textAlign: 'center', marginBottom: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.08)' },
+        questionCard: { background: darkMode ? '#1e293b' : '#fff', border: darkMode ? '1px solid #334155' : '1px solid #e2e8f0', borderRadius: 10, padding: '20px 22px', marginBottom: 18, boxShadow: '0 1px 4px rgba(0,0,0,0.05)', color: darkMode ? '#e2e8f0' : 'inherit' },
+        optionBtn:    { padding: '10px 14px', borderRadius: 7, display: 'flex', alignItems: 'center', fontSize: 15, transition: 'background 0.15s', userSelect: 'none', color: darkMode ? '#e2e8f0' : 'inherit' },
+        btnSubmit:    { padding: '13px 48px', fontSize: 17, fontWeight: 'bold', background: '#16a34a', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.12)' },
+      }
+
+      return (
+        <div>
+          {featuresConfig.enableTimer && timeRemaining !== null && (
+            <div style={{ ...s.timerBox, borderColor: timerColor, background: darkMode ? (isWarning ? '#450a0a' : '#052e16') : (isWarning ? '#fef2f2' : '#f0fdf4'), animation: isWarning ? 'timerPulse 1s infinite' : 'none' }}>
+              <div style={{ fontSize: 14, color: '#666', marginBottom: 6 }}>{tr.timerLabel}</div>
+              <div style={{ fontSize: 48, fontWeight: 'bold', color: timerColor, fontFamily: 'monospace' }}>{formatTime(timeRemaining)}</div>
+              {isWarning && <div style={{ fontSize: 13, color: '#dc2626', marginTop: 8, fontWeight: 'bold' }}>{tr.timerWarning}</div>}
+            </div>
+          )}
+
+          <p style={{ textAlign: 'center', color: darkMode ? '#94a3b8' : '#666', marginBottom: 28 }}>
+            {tr.instrSelect(questions.length)}{featuresConfig.enableTimer && tr.instrAutoSubmit}
+          </p>
+
+          {questions.map(q => (
+            <div key={q.id} style={s.questionCard}>
+              <p style={{ fontWeight: 'bold', fontSize: 16, margin: '0 0 14px' }}>{tr.questionLabel(q.id)} {q.question}</p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {q.options.map(option => {
+                  const isSelected = userAnswers[q.id] === option
+                  return (
+                    <div
+                      key={option}
+                      onClick={() => !isTimeUp && onSelect(q.id, option)}
+                      style={{ ...s.optionBtn, background: isSelected ? (darkMode ? '#1e3a5f' : '#dbeafe') : (darkMode ? '#0f172a' : '#f8fafc'), border: isSelected ? '1.5px solid #60a5fa' : (darkMode ? '1.5px solid #334155' : '1.5px solid #e2e8f0'), fontWeight: isSelected ? '600' : 'normal', opacity: isTimeUp ? 0.5 : 1, cursor: isTimeUp ? 'not-allowed' : 'pointer', pointerEvents: isTimeUp ? 'none' : 'auto' }}
+                    >
+                      <input type="radio" name={`q-${q.id}`} value={option} checked={isSelected} onChange={() => onSelect(q.id, option)} disabled={isTimeUp} style={{ marginRight: 10, accentColor: '#3b82f6' }} />
+                      {option}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+
+          <p style={{ textAlign: 'center', color: '#94a3b8', marginBottom: 16 }}>{tr.answeredCount(Object.keys(userAnswers).length, questions.length)}</p>
+
+          <div style={{ textAlign: 'center', marginBottom: 60 }}>
+            <button onClick={() => onSubmit(false)} disabled={submitting || isTimeUp} style={{ ...s.btnSubmit, opacity: submitting || isTimeUp ? 0.6 : 1 }}>
+              {submitting ? tr.submittingBtn : isTimeUp ? tr.timeUpBtn : tr.submitBtn}
+            </button>
+          </div>
+
+          <style>{`
+            @keyframes timerPulse {
+              0%   { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.35); }
+              70%  { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
+              100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+            }
+          `}</style>
+        </div>
+      )
+    }
+
+    // =====================================================
+    // RESULT SCREEN
+    // =====================================================
+    function ResultScreen({ result, questions, onRetry }) {
+      const { darkMode } = useDarkMode()
+      const { tr } = useLanguage()
+
+      const correct    = result.details.filter(d => d.is_correct).length
+      const incorrect  = result.details.filter(d => !d.is_correct).length
+      const unanswered = result.total_questions - result.details.length
+      const total      = result.total_questions
+      const pctCorrect = Math.round((correct   / total) * 100)
+      const pctWrong   = Math.round((incorrect / total) * 100)
+      const pctBlank   = 100 - pctCorrect - pctWrong
+
+      function handleExportJSON() {
+        const exportData = {
+          timestamp: new Date().toISOString(),
+          score: { correct_count: result.correct_count, total_questions: result.total_questions, score: result.score, percentage: ((result.correct_count / result.total_questions) * 100).toFixed(1) },
+          questions: questions.map(q => {
+            const detail = result.details.find(d => d.question_id === q.id)
+            return { id: q.id, question: q.question, options: q.options, user_selected: detail?.selected_answer || null, correct_answer: detail?.correct_answer || null, is_correct: detail?.is_correct || false, explanation: detail?.explanation || '' }
+          }),
+        }
+        const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' })
+        const url  = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url; link.download = `quiz-result-${Date.now()}.json`
+        document.body.appendChild(link); link.click()
+        document.body.removeChild(link); URL.revokeObjectURL(url)
+      }
+
+      const s = {
+        title:       { textAlign: 'center', fontSize: 26, fontWeight: 'bold', marginBottom: 20, color: darkMode ? '#f8fafc' : '#0f172a' },
+        scoreCard:   { background: darkMode ? '#1e293b' : '#fff', border: darkMode ? '1px solid #334155' : '1px solid #e2e8f0', borderRadius: 12, padding: '24px', textAlign: 'center', marginBottom: 32, boxShadow: '0 1px 6px rgba(0,0,0,0.07)', color: darkMode ? '#e2e8f0' : 'inherit' },
+        questionCard:{ background: darkMode ? '#1e293b' : '#fff', border: darkMode ? '1px solid #334155' : '1px solid #e2e8f0', borderRadius: 10, padding: '20px 22px', marginBottom: 18, boxShadow: '0 1px 4px rgba(0,0,0,0.05)', color: darkMode ? '#e2e8f0' : 'inherit' },
+        optionResult:{ padding: '9px 14px', borderRadius: 7, fontSize: 15, display: 'flex', alignItems: 'center', color: darkMode ? '#e2e8f0' : 'inherit' },
+        explainerBox:{ marginTop: 14, padding: '12px 14px', background: darkMode ? '#292119' : '#fef3c7', border: darkMode ? '1px solid #78350f' : '1px solid #fcd34d', borderRadius: 7, fontSize: 14, lineHeight: 1.6, color: darkMode ? '#fbbf24' : '#92400e' },
+        statsCard:   { background: darkMode ? '#1e293b' : '#fff', border: darkMode ? '1px solid #334155' : '1px solid #e2e8f0', borderRadius: 12, padding: '20px 24px', marginBottom: 28, boxShadow: '0 1px 6px rgba(0,0,0,0.07)', color: darkMode ? '#e2e8f0' : 'inherit' },
+        statsTitle:  { margin: '0 0 14px', fontWeight: 'bold', fontSize: 16, color: darkMode ? '#f1f5f9' : '#0f172a' },
+        bar:         { display: 'flex', height: 16, borderRadius: 8, overflow: 'hidden', background: darkMode ? '#0f172a' : '#f1f5f9', marginBottom: 16 },
+        barSeg:      { transition: 'width 0.4s ease' },
+        statsRow:    { display: 'flex', gap: 20, flexWrap: 'wrap' },
+        statItem:    { display: 'flex', alignItems: 'center', gap: 6, fontSize: 14 },
+        dot:         { display: 'inline-block', width: 12, height: 12, borderRadius: '50%', flexShrink: 0 },
+        btnRetry:    { padding: '11px 32px', fontSize: 15, fontWeight: 'bold', background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer' },
+        btnExport:   { padding: '11px 32px', fontSize: 15, fontWeight: 'bold', background: '#7c3aed', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer' },
+      }
+
+      return (
+        <div>
+          <h1 style={s.title}>{tr.resultTitle}</h1>
+          <div style={s.scoreCard}>
+            <p style={{ margin: '0 0 8px', fontSize: 18 }}>{tr.correctCount(result.correct_count, result.total_questions)}</p>
+            <p style={{ margin: 0, fontSize: 32, fontWeight: 'bold', color: result.score >= 5 ? '#16a34a' : '#dc2626' }}>{tr.scoreLabel(result.score)}</p>
+            {result.submitted_by && result.submitted_by !== 'anonymous' && <p style={{ margin: '8px 0 0', color: '#64748b', fontSize: 14 }}>{tr.submittedBy(result.submitted_by)}</p>}
+          </div>
+
+          {featuresConfig.enableStats && (
+            <div style={s.statsCard}>
+              <p style={s.statsTitle}>{tr.statsTitle}</p>
+              <div style={s.bar}>
+                {pctCorrect > 0 && <div style={{ ...s.barSeg, background: '#22c55e', width: `${pctCorrect}%` }} />}
+                {pctWrong   > 0 && <div style={{ ...s.barSeg, background: '#ef4444', width: `${pctWrong}%` }} />}
+                {pctBlank   > 0 && <div style={{ ...s.barSeg, background: '#d1d5db', width: `${pctBlank}%` }} />}
+              </div>
+              <div style={s.statsRow}>
+                <div style={s.statItem}><span style={{ ...s.dot, background: '#22c55e' }} /><span>{tr.statsCorrect}</span><strong style={{ color: '#16a34a' }}>{correct} {tr.statsUnit} ({pctCorrect}%)</strong></div>
+                <div style={s.statItem}><span style={{ ...s.dot, background: '#ef4444' }} /><span>{tr.statsWrong}</span><strong style={{ color: '#dc2626' }}>{incorrect} {tr.statsUnit} ({pctWrong}%)</strong></div>
+                {unanswered > 0 && <div style={s.statItem}><span style={{ ...s.dot, background: '#d1d5db' }} /><span>{tr.statsBlank}</span><strong style={{ color: '#6b7280' }}>{unanswered} {tr.statsUnit} ({pctBlank}%)</strong></div>}
+              </div>
+            </div>
+          )}
+
+          <h2 style={{ marginBottom: 12 }}>{tr.detailTitle}</h2>
+          {questions.map(q => {
+            const detail    = result.details.find(d => d.question_id === q.id)
+            const isCorrect = detail?.is_correct
+            return (
+              <div key={q.id} style={{ ...s.questionCard, background: isCorrect ? (darkMode ? '#14532d' : '#dcfce7') : (darkMode ? '#7f1d1d' : '#fee2e2'), borderColor: isCorrect ? (darkMode ? '#166534' : '#86efac') : (darkMode ? '#991b1b' : '#fca5a5') }}>
+                <p style={{ fontWeight: 'bold', margin: '0 0 10px', fontSize: 15 }}>
+                  {isCorrect ? '✅' : '❌'} {tr.questionLabel(q.id)} {q.question}
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {q.options.map(option => {
+                    const isSelected   = detail?.selected_answer === option
+                    const isCorrectOpt = detail?.correct_answer  === option
+                    let optBg = darkMode ? '#1e293b' : '#f9fafb'
+                    if (isCorrectOpt) optBg = darkMode ? '#14532d' : '#bbf7d0'
+                    else if (isSelected && !isCorrect) optBg = darkMode ? '#7f1d1d' : '#fecaca'
+                    return (
+                      <div key={option} style={{ ...s.optionResult, background: optBg }}>
+                        {isSelected && '▶ '}{option}
+                        {isCorrectOpt && !isSelected && <span style={{ color: '#16a34a', marginLeft: 8, fontWeight: 'bold' }}>{tr.correctAnswer}</span>}
+                      </div>
+                    )
+                  })}
+                </div>
+                {featuresConfig.enableExplainer && detail?.explanation && (
+                  <div style={s.explainerBox}><strong>{tr.explainLabel}</strong><p style={{ margin: '6px 0 0' }}>{detail.explanation}</p></div>
+                )}
+              </div>
+            )
+          })}
+
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 12, margin: '28px 0 60px' }}>
+            <button onClick={onRetry} style={s.btnRetry}>{tr.retryBtn}</button>
+            {featuresConfig.enableResultsExport && <button onClick={handleExportJSON} style={s.btnExport}>{tr.exportBtn}</button>}
+          </div>
+        </div>
+      )
+    }
+
+    // =====================================================
+    // APP (Orchestrator)
+    // =====================================================
+    function App() {
+      const { darkMode } = useDarkMode()
+      const { tr } = useLanguage()
+
+      const [user, setUser] = useState(() => {
+        if (!featuresConfig.enableLogin) return null
+        try { return JSON.parse(localStorage.getItem('quiz_user')) } catch { return null }
+      })
+      const [questions, setQuestions]     = useState([])
+      const [userAnswers, setUserAnswers] = useState({})
+      const [result, setResult]           = useState(null)
+      const [loading, setLoading]         = useState(true)
+      const [error, setError]             = useState('')
+      const [submitting, setSubmitting]   = useState(false)
+      const [adminTab, setAdminTab]       = useState('quiz')
+
+      useEffect(() => {
+        if (!featuresConfig.enableLogin) return
+        if (user) localStorage.setItem('quiz_user', JSON.stringify(user))
+        else localStorage.removeItem('quiz_user')
+      }, [user])
+
+      useEffect(() => {
+        const canLoad = !featuresConfig.enableLogin || user
+        if (canLoad) loadQuestions()
+      }, [user && user.token])
+
+      function getHeaders() {
+        const base = { 'Content-Type': 'application/json' }
+        if (featuresConfig.enableLogin && user && user.token)
+          return { ...base, 'Authorization': `Bearer ${user.token}` }
+        return base
+      }
+
+      async function loadQuestions() {
+        setLoading(true); setError('')
+        try {
+          const res = await fetch(`${API_BASE}/questions`, { headers: getHeaders() })
+          if (res.status === 401) { setUser(null); return }
+          if (!res.ok) throw new Error(`Lỗi HTTP ${res.status}`)
+          setQuestions(await res.json())
+        } catch {
+          setError('Không kết nối được backend! Hãy chạy: uvicorn main:app --reload')
+        } finally {
+          setLoading(false)
+        }
+      }
+
+      async function handleLogout() {
+        try { await fetch(`${API_BASE}/logout`, { method: 'POST', headers: getHeaders() }) } catch {}
+        setUser(null); setQuestions([]); setUserAnswers({}); setResult(null); setAdminTab('quiz')
+      }
+
+      function handleSelect(questionId, option) {
+        setUserAnswers(prev => ({ ...prev, [questionId]: option }))
+      }
+
+      async function handleSubmit(isAutoSubmit = false) {
+        if (!isAutoSubmit && Object.keys(userAnswers).length < questions.length) {
+          alert(tr.unansweredAlert(questions.length - Object.keys(userAnswers).length))
+          return
+        }
+        setSubmitting(true)
+        try {
+          const res = await fetch(`${API_BASE}/submit`, {
+            method: 'POST',
+            headers: getHeaders(),
+            body: JSON.stringify({ answers: Object.entries(userAnswers).map(([id, answer]) => ({ question_id: parseInt(id), selected_answer: answer })) }),
+          })
+          if (!res.ok) throw new Error(`Lỗi HTTP ${res.status}`)
+          const data = await res.json()
+          setResult(data)
+          const prev = (() => { try { return JSON.parse(localStorage.getItem('quiz_history')) || [] } catch { return [] } })()
+          localStorage.setItem('quiz_history', JSON.stringify([...prev, { date: new Date().toISOString(), score: data.score, correct_count: data.correct_count, total_questions: data.total_questions }]))
+        } catch (err) {
+          setError(err.message)
+        } finally {
+          setSubmitting(false)
+        }
+      }
+
+      function handleRetry() { setResult(null); setUserAnswers({}) }
+
+      const s = {
+        center:    { display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', background: darkMode ? '#0f172a' : '#f1f5f9' },
+        container: { maxWidth: 680, margin: '0 auto', padding: '32px 20px', fontFamily: "'Segoe UI', Arial, sans-serif", color: darkMode ? '#e2e8f0' : '#1e293b', minHeight: '100vh', background: darkMode ? '#0f172a' : '#f1f5f9' },
+        header:    { display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: darkMode ? '#1e293b' : '#fff', borderRadius: 10, padding: '12px 20px', marginBottom: 24, boxShadow: '0 1px 4px rgba(0,0,0,0.15)', fontSize: 15, color: darkMode ? '#e2e8f0' : 'inherit', border: darkMode ? '1px solid #334155' : 'none' },
+        logoutBtn: { padding: '7px 18px', background: '#ef4444', color: '#fff', border: 'none', borderRadius: 7, cursor: 'pointer', fontSize: 14 },
+        tabBtn:    { padding: '6px 14px', background: darkMode ? '#334155' : '#f1f5f9', border: darkMode ? '1px solid #475569' : '1px solid #e2e8f0', borderRadius: 6, cursor: 'pointer', fontSize: 13, color: darkMode ? '#cbd5e1' : '#374151' },
+        tabActive: { background: '#2563eb', color: '#fff', border: '1px solid #2563eb', fontWeight: 'bold' },
+        title:     { textAlign: 'center', fontSize: 26, fontWeight: 'bold', marginBottom: 20, color: darkMode ? '#f8fafc' : '#0f172a' },
+        errorBox:  { background: darkMode ? '#292524' : '#fef9c3', border: darkMode ? '1px solid #57534e' : '1px solid #fde047', borderRadius: 10, padding: '20px 28px', maxWidth: 480, color: darkMode ? '#e7e5e4' : 'inherit' },
+      }
+
+      if (featuresConfig.enableLogin && !user) return <LoginScreen onLogin={setUser} />
+
+      if (loading) return <div style={s.center}><p style={{ color: '#888', fontSize: 18 }}>{tr.loading}</p></div>
+
+      if (error) return (
+        <div style={s.center}>
+          <div style={s.errorBox}>
+            <strong>{tr.errorTitle}</strong>
+            <p style={{ margin: '8px 0 0' }}>{error}</p>
+          </div>
+        </div>
+      )
+
+      return (
+        <div style={s.container}>
+          {featuresConfig.enableLogin && user && (
+            <div style={s.header}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ marginRight: 4 }}>👤 {user.full_name}<span style={{ color: user.role === 'admin' ? '#7c3aed' : '#16a34a', fontWeight: 'bold', marginLeft: 4 }}>({user.role})</span></span>
+                <button onClick={() => setAdminTab('quiz')}        style={{ ...s.tabBtn, ...(adminTab === 'quiz'        ? s.tabActive : {}) }}>{tr.tabQuiz}</button>
+                {featuresConfig.enableHistory && <button onClick={() => setAdminTab('history')} style={{ ...s.tabBtn, ...(adminTab === 'history' ? s.tabActive : {}) }}>{tr.tabHistory}</button>}
+                {user.role === 'admin' && <>
+                  <button onClick={() => setAdminTab('questions')}  style={{ ...s.tabBtn, ...(adminTab === 'questions'  ? s.tabActive : {}) }}>{tr.tabQuestions}</button>
+                  <button onClick={() => setAdminTab('users')}      style={{ ...s.tabBtn, ...(adminTab === 'users'      ? s.tabActive : {}) }}>{tr.tabUsers}</button>
+                  <button onClick={() => setAdminTab('submissions')} style={{ ...s.tabBtn, ...(adminTab === 'submissions'? s.tabActive : {}) }}>{tr.tabSubmissions}</button>
+                </>}
+              </div>
+              <button onClick={handleLogout} style={s.logoutBtn}>{tr.logout}</button>
+            </div>
+          )}
+
+          {adminTab === 'questions'   && <AdminQuestions getHeaders={getHeaders} />}
+          {adminTab === 'users'       && <AdminUsers getHeaders={getHeaders} currentUser={user} />}
+          {featuresConfig.enableHistory && adminTab === 'history' && <HistoryScreen />}
+          {adminTab === 'submissions' && <AdminSubmissions getHeaders={getHeaders} />}
+
+          {adminTab === 'quiz' && result  && <ResultScreen result={result} questions={questions} onRetry={handleRetry} />}
+          {adminTab === 'quiz' && !result && (
+            <>
+              <h1 style={s.title}>{tr.quizTitle}</h1>
+              <QuizView questions={questions} userAnswers={userAnswers} onSelect={handleSelect} onSubmit={handleSubmit} submitting={submitting} />
+            </>
+          )}
+        </div>
+      )
+    }
+
+    // =====================================================
+    // ROOT RENDER
+    // =====================================================
+    ReactDOM.createRoot(document.getElementById('root')).render(
+      <React.StrictMode>
+        <LanguageProvider>
+          <DarkModeProvider>
+            <LanguageToggle />
+            <DarkModeToggle />
+            <App />
+          </DarkModeProvider>
+        </LanguageProvider>
+      </React.StrictMode>
+    )
+  </script>
+</body>
+</html>
